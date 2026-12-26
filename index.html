@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A4 Photo Collage Studio — Print-Ready Maker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0f172a;
+      color: #f1f5f9;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* Custom Scrollbar for Sidebar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #334155;
+      height: 5px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #8b5cf6;
+      cursor: pointer;
+      border: 2px solid #f8fafc;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #a78bfa;
+    }
+
+    /* A4 Workspace Preview */
+    .workspace-bg {
+      background-color: #0f172a;
+      background-image:
+        radial-gradient(#1e293b 1px, transparent 1px),
+        radial-gradient(#1e293b 1px, #0f172a 1px);
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 10px;
+    }
+
+    #a4-sheet {
+      background-color: #ffffff;
+      box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255,255,255,0.08);
+      position: relative;
+      transform-origin: center center;
+      transition: background-color 0.15s ease;
+      overflow: hidden;
+    }
+
+    /* Grid Slot */
+    .collage-slot {
+      position: relative;
+      overflow: hidden;
+      background-color: #f1f5f9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: box-shadow 0.15s ease, outline 0.15s ease;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .collage-slot.empty:hover {
+      background-color: #e2e8f0;
+    }
+
+    .collage-slot.selected {
+      outline: 3px solid #8b5cf6;
+      outline-offset: -3px;
+      z-index: 10;
+    }
+
+    .collage-slot.drag-over {
+      outline: 3px dashed #10b981;
+      outline-offset: -3px;
+      background-color: #d1fae5 !important;
+      z-index: 15;
+    }
+
+    .collage-slot img {
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: block;
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    /* Cut Lines Overlay */
+    .cut-line-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    /* Crop Marks */
+    .crop-mark {
+      position: absolute;
+      background: rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+    }
+
+    /* Slot Hover Overlay */
+    .slot-badge {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 6px;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    .slot-actions {
+      position: absolute;
+      bottom: 6px;
+      right: 6px;
+      display: flex;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      z-index: 12;
+    }
+
+    .collage-slot:hover .slot-actions,
+    .collage-slot.selected .slot-actions {
+      opacity: 1;
+    }
+
+    /* Print Styles — CRITICAL for exact A4 output */
+    @page {
+      size: A4 portrait;
+      margin: 0mm;
+    }
+
+    @media print {
+      html, body {
+        width: 100% !important;
+        height: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        overflow: hidden !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #main-container {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        height: auto !important;
+        width: auto !important;
+      }
+
+      #workspace-area {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: none !important;
+        overflow: visible !important;
+      }
+
+      #a4-scale-wrapper {
+        transform: none !important;
+        width: 100% !important;
+        height: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      #a4-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        max-width: none !important;
+        max-height: none !important;
+        page-break-after: avoid;
+        break-inside: avoid;
+      }
+
+      .collage-slot {
+        outline: none !important;
+        background-color: transparent !important;
+      }
+
+      .collage-slot.empty {
+        visibility: hidden !important;
+      }
+
+      .slot-badge,
+      .slot-actions,
+      .empty-prompt {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col">
+
+  <!-- Hidden file inputs -->
+  <input type="file" id="batch-file-input" accept="image/*" multiple class="hidden" />
+  <input type="file" id="single-file-input" accept="image/*" class="hidden" />
+
+  <!-- Top Header Bar -->
+  <header class="no-print bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 z-30">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-violet-900/40">
+        <i data-lucide="layout-grid" class="w-4 h-4 text-white"></i>
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold text-white leading-tight">A4 Collage Studio</h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Print-Ready 210 × 297 mm • 300 DPI Export</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btn-batch-upload-top" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs sm:text-sm font-medium transition shadow-sm cursor-pointer">
+        <i data-lucide="images" class="w-4 h-4"></i>
+        <span class="hidden sm:inline">Batch Upload</span>
+        <span class="sm:hidden">Upload</span>
+      </button>
+
+      <button id="btn-download" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition shadow-sm cursor-pointer">
+        <i data-lucide="download" class="w-4 h-4"></i>
+        <span class="hidden md:inline">Export 300 DPI</span>
+        <span class="md:hidden">Save</span>
+      </button>
+
+      <button id="btn-print" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-white text-slate-900 text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer">
+        <i data-lucide="printer" class="w-4 h-4"></i>
+        <span>Print A4</span>
+      </button>
+
+      <button id="btn-reset-open" title="Reset" class="flex items-center justify-center p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white transition cursor-pointer">
+        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main App Area -->
+  <div id="main-container" class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Left Sidebar Controls -->
+    <aside class="no-print w-full lg:w-[340px] xl:w-[360px] bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col shrink-0 max-h-[42vh] lg:max-h-full">
+
+      <!-- Sidebar Tabs -->
+      <div class="grid grid-cols-3 border-b border-slate-800 bg-slate-900/90 shrink-0 text-xs font-medium">
+        <button data-tab="layout" class="tab-btn active py-2.5 flex items-center justify-center gap-1.5 border-b-2 border-violet-500 text-violet-400 cursor-pointer">
+          <i data-lucide="grid" class="w-3.5 h-3.5"></i> Layout
+        </button>
+        <button data-tab="style" class="tab-btn py-2.5 flex items-center justify-center gap-1.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> Style
+        </button>
+        <button data-tab="photo" class="tab-btn py-2.5 flex items-center justify-center gap-1.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">
+          <i data-lucide="image" class="w-3.5 h-3.5"></i> Photo
+        </button>
+      </div>
+
+      <!-- Tab Content Area -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-5">
+
+        <!-- TAB 1: LAYOUT -->
+        <div id="tab-layout" class="tab-panel space-y-5">
+
+          <!-- Orientation -->
+          <section class="space-y-2">
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">A4 Orientation</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="orient-portrait" class="orient-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-violet-500 bg-violet-500/15 text-violet-200 text-xs font-medium cursor-pointer transition">
+                <span class="w-3 h-4 border-2 border-current rounded-[2px]"></span>
+                Portrait (210×297)
+              </button>
+              <button id="orient-landscape" class="orient-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500 text-xs font-medium cursor-pointer transition">
+                <span class="w-4 h-3 border-2 border-current rounded-[2px]"></span>
+                Landscape (297×210)
+              </button>
+            </div>
+          </section>
+
+          <!-- Photo Count -->
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label for="photo-count-input" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Photos on A4</label>
+              <input id="photo-count-input" type="number" min="1" max="36" value="4" class="w-16 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-center text-xs font-semibold text-white focus:outline-none focus:border-violet-500" />
+            </div>
+            <div class="grid grid-cols-4 gap-1.5" id="preset-buttons">
+              <button data-count="1" class="preset-btn py-1.5 rounded-md text-xs font-medium bg-slate-800 border border-slate-700 hover:border-violet-400 text-slate-200 cursor-pointer">1</button>
+              <button data-count="2" class="preset-btn py-1.5 rounded-md text-xs font-medium bg-slate-800 border border-slate-700 hover:border-violet-400 text-slate-200 cursor-pointer">2</button>
+              <button data-count="4" class="preset-btn py-1.5 rounded-md text-xs font-semibold bg-violet-600 border border-violet-500 text-white cursor-pointer">4</button>
+              <button data-count="6" class="preset-btn py-1.5 rounded-md text-xs font-medium bg-slate-800 border border-slate-700 hover:border-violet-400 text-slate-200 cursor-pointer">6</button>
+              <button data-count="8" class="preset-btn py-1.5 rounded-md text-xs font-medium bg-slate-800 border border-slate-700 hover:border-violet-400 text-slate-200 cursor-pointer">8</button>
+              <button data-count="9" class="preset-btn py-1.5 rounded-md text-xs font-medium bg-slate-800 border border-slate-700 hover:border-violet-400 text-slate-200 cursor-pointer">9</button>
+              <button data-count="12" class="preset-btn py-1.5 rounded-md text-xs font-medium bg-slate-800 border border-slate-700 hover:border-violet-400 text-slate-200 cursor-pointer">12</button>
+              <button data-count="16" class="preset-btn py-1.5 rounded-md text-xs font-medium bg-slate-800 border border-slate-700 hover:border-violet-400 text-slate-200 cursor-pointer">16</button>
+            </div>
+          </section>
+
+          <!-- Manual Grid (Rows x Columns) -->
+          <section class="space-y-3 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Custom Grid Structure</span>
+              <span id="grid-summary-badge" class="text-[11px] font-semibold text-violet-300 bg-violet-500/15 px-2 py-0.5 rounded-full">2 × 2</span>
+            </div>
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Rows</span>
+                <span id="rows-val" class="font-mono text-slate-200">2</span>
+              </div>
+              <input id="rows-slider" type="range" min="1" max="8" value="2" class="w-full" />
+            </div>
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Columns</span>
+                <span id="cols-val" class="font-mono text-slate-200">2</span>
+              </div>
+              <input id="cols-slider" type="range" min="1" max="8" value="2" class="w-full" />
+            </div>
+          </section>
+
+          <!-- Upload Helper Box -->
+          <section class="space-y-2">
+            <button id="btn-batch-upload-side" class="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-slate-600 hover:border-violet-500 bg-slate-800/40 hover:bg-violet-500/10 text-slate-200 flex flex-col items-center justify-center gap-1 transition cursor-pointer">
+              <i data-lucide="upload-cloud" class="w-5 h-5 text-violet-400"></i>
+              <span class="text-xs font-semibold">Batch Upload Multiple Photos</span>
+              <span class="text-[10px] text-slate-400">or drag & drop photos onto any slot</span>
+            </button>
+            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none pt-1">
+              <input id="auto-adjust-count" type="checkbox" checked class="accent-violet-500 w-3.5 h-3.5 rounded" />
+              Auto-adjust grid count when uploading a batch
+            </label>
+          </section>
+
+          <!-- Export Format Option -->
+          <section class="space-y-2 pt-1 border-t border-slate-800">
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Export Format (300 DPI)</label>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="export-format" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-violet-500">
+                <option value="image/jpeg">JPG (Print Shop)</option>
+                <option value="image/png">PNG (Lossless)</option>
+              </select>
+              <button id="btn-auto-fill-demo" class="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 cursor-pointer transition">
+                Fill Sample Cards
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: STYLE & SPACING -->
+        <div id="tab-style" class="tab-panel hidden space-y-5">
+
+          <!-- Page Margin & Card Gap -->
+          <section class="space-y-3 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">Margins & Spacing</span>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Page Margin (Outer)</span>
+                <span id="margin-val" class="font-mono text-violet-300">0 mm</span>
+              </div>
+              <input id="margin-slider" type="range" min="0" max="20" step="0.5" value="0" class="w-full" />
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Card Gap (Spacing)</span>
+                <span id="gap-val" class="font-mono text-violet-300">0 mm</span>
+              </div>
+              <input id="gap-slider" type="range" min="0" max="20" step="0.5" value="0" class="w-full" />
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Corner Radius</span>
+                <span id="radius-val" class="font-mono text-violet-300">0 px</span>
+              </div>
+              <input id="radius-slider" type="range" min="0" max="40" step="1" value="0" class="w-full" />
+            </div>
+          </section>
+
+          <!-- Card Border Settings -->
+          <section class="space-y-3 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">Photo Card Border</span>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Border Width</span>
+                <span id="border-width-val" class="font-mono text-violet-300">0 px</span>
+              </div>
+              <input id="border-width-slider" type="range" min="0" max="12" step="1" value="0" class="w-full" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <span class="text-[11px] text-slate-400">Style</span>
+                <select id="border-style" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-violet-500">
+                  <option value="solid">Solid</option>
+                  <option value="dashed">Dashed</option>
+                  <option value="dotted">Dotted</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <span class="text-[11px] text-slate-400">Color</span>
+                <div class="flex items-center gap-1.5">
+                  <input id="border-color" type="color" value="#1e293b" class="w-8 h-7 rounded cursor-pointer bg-transparent border border-slate-700" />
+                  <span id="border-color-hex" class="text-[11px] font-mono text-slate-300">#1e293b</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- A4 Sheet Background -->
+          <section class="space-y-2.5 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">A4 Background</span>
+              <input id="bg-color" type="color" value="#ffffff" class="w-7 h-6 rounded cursor-pointer bg-transparent border border-slate-600" />
+            </div>
+            <div class="flex items-center gap-2">
+              <button data-bg="#ffffff" class="bg-swatch w-7 h-7 rounded-full border-2 border-violet-500 cursor-pointer" style="background:#ffffff" title="White"></button>
+              <button data-bg="#000000" class="bg-swatch w-7 h-7 rounded-full border border-slate-600 cursor-pointer" style="background:#000000" title="Black"></button>
+              <button data-bg="#f1f5f9" class="bg-swatch w-7 h-7 rounded-full border border-slate-600 cursor-pointer" style="background:#f1f5f9" title="Soft Gray"></button>
+              <button data-bg="#fdf2f8" class="bg-swatch w-7 h-7 rounded-full border border-slate-600 cursor-pointer" style="background:#fdf2f8" title="Blush"></button>
+              <button data-bg="#f5f3ff" class="bg-swatch w-7 h-7 rounded-full border border-slate-600 cursor-pointer" style="background:#f5f3ff" title="Lavender"></button>
+              <button data-bg="#fefce8" class="bg-swatch w-7 h-7 rounded-full border border-slate-600 cursor-pointer" style="background:#fefce8" title="Cream"></button>
+            </div>
+          </section>
+
+          <!-- Print Shop Cutting Guides -->
+          <section class="space-y-2 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-xs font-medium text-slate-200 flex items-center gap-2">
+                <i data-lucide="scissors" class="w-3.5 h-3.5 text-violet-400"></i>
+                Cut Lines / Crop Marks
+              </span>
+              <input id="toggle-cutlines" type="checkbox" class="accent-violet-500 w-4 h-4 rounded" />
+            </label>
+            <p class="text-[11px] text-slate-400">Adds faint dashed cutting guides between cards for print shop trimming.</p>
+          </section>
+
+          <!-- Global Color Filters -->
+          <section class="space-y-3 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Global Color Filters</span>
+              <button id="btn-reset-filters" class="text-[11px] text-violet-400 hover:underline cursor-pointer">Reset</button>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Brightness</span>
+                <span id="brightness-val" class="font-mono text-slate-200">100%</span>
+              </div>
+              <input id="brightness-slider" type="range" min="50" max="150" value="100" class="w-full" />
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Contrast</span>
+                <span id="contrast-val" class="font-mono text-slate-200">100%</span>
+              </div>
+              <input id="contrast-slider" type="range" min="50" max="150" value="100" class="w-full" />
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Saturation</span>
+                <span id="saturation-val" class="font-mono text-slate-200">100%</span>
+              </div>
+              <input id="saturation-slider" type="range" min="0" max="200" value="100" class="w-full" />
+            </div>
+
+            <label class="flex items-center justify-between cursor-pointer pt-1">
+              <span class="text-xs text-slate-300">Grayscale (B&W)</span>
+              <input id="toggle-grayscale" type="checkbox" class="accent-violet-500 w-4 h-4 rounded" />
+            </label>
+          </section>
+        </div>
+
+        <!-- TAB 3: SELECTED PHOTO CONTROLS -->
+        <div id="tab-photo" class="tab-panel hidden space-y-4">
+          <div id="no-photo-selected" class="text-center py-10 px-4 space-y-2 bg-slate-800/30 rounded-xl border border-dashed border-slate-700">
+            <i data-lucide="mouse-pointer-click" class="w-7 h-7 text-slate-500 mx-auto"></i>
+            <p class="text-xs font-medium text-slate-300">No photo selected</p>
+            <p class="text-[11px] text-slate-400">Click any photo in the A4 grid to zoom, pan, rotate, flip, or replace it.</p>
+          </div>
+
+          <div id="photo-controls-panel" class="hidden space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-white">Editing Slot <span id="editing-slot-num" class="text-violet-400">#1</span></span>
+              <div class="flex gap-1.5">
+                <button id="btn-replace-photo" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-200 cursor-pointer flex items-center gap-1">
+                  <i data-lucide="replace" class="w-3 h-3"></i> Replace
+                </button>
+                <button id="btn-remove-photo" class="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-600 text-[11px] font-medium text-rose-300 hover:text-white cursor-pointer flex items-center gap-1">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i> Remove
+                </button>
+              </div>
+            </div>
+
+            <!-- Fit Mode -->
+            <div class="space-y-1.5">
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Image Fit</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="fit-cover" class="py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition">Cover (Fill)</button>
+                <button id="fit-contain" class="py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition">Contain (Full)</button>
+              </div>
+            </div>
+
+            <!-- Zoom & Pan -->
+            <div class="space-y-3 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Zoom & Position</span>
+                <button id="btn-reset-transform" class="text-[11px] text-violet-400 hover:underline cursor-pointer">Center</button>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex justify-between text-xs">
+                  <span class="text-slate-300">Zoom</span>
+                  <span id="photo-zoom-val" class="font-mono text-violet-300">100%</span>
+                </div>
+                <input id="photo-zoom-slider" type="range" min="0.5" max="3" step="0.05" value="1" class="w-full" />
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex justify-between text-xs">
+                  <span class="text-slate-300">Position X</span>
+                  <span id="photo-x-val" class="font-mono text-slate-200">0%</span>
+                </div>
+                <input id="photo-x-slider" type="range" min="-50" max="50" step="1" value="0" class="w-full" />
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex justify-between text-xs">
+                  <span class="text-slate-300">Position Y</span>
+                  <span id="photo-y-val" class="font-mono text-slate-200">0%</span>
+                </div>
+                <input id="photo-y-slider" type="range" min="-50" max="50" step="1" value="0" class="w-full" />
+              </div>
+            </div>
+
+            <!-- Rotate & Flip -->
+            <div class="space-y-2 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">Transform</span>
+              <div class="grid grid-cols-3 gap-2">
+                <button id="btn-rotate-left" class="py-2 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 flex flex-col items-center gap-1 cursor-pointer">
+                  <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                  <span>-90°</span>
+                </button>
+                <button id="btn-rotate-right" class="py-2 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 flex flex-col items-center gap-1 cursor-pointer">
+                  <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+                  <span>+90°</span>
+                </button>
+                <button id="btn-flip-h" class="py-2 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 flex flex-col items-center gap-1 cursor-pointer">
+                  <i data-lucide="flip-horizontal" class="w-4 h-4"></i>
+                  <span>Flip</span>
+                </button>
+              </div>
+            </div>
+
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              💡 <strong>Tip:</strong> Drag any photo directly onto another slot to swap positions. Use the Zoom & Position sliders to frame faces perfectly.
+            </p>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- Right Workspace: Centered Zoomable A4 Canvas -->
+    <main id="workspace-area" class="flex-1 workspace-bg relative overflow-auto flex items-center justify-center p-6 sm:p-10">
+
+      <!-- Floating Workspace Info / Zoom Bar -->
+      <div class="no-print absolute bottom-4 right-4 z-30 flex items-center gap-1.5 bg-slate-900/90 backdrop-blur border border-slate-700 rounded-full px-3 py-1.5 shadow-xl text-xs">
+        <button id="zoom-out" class="p-1 hover:text-violet-400 cursor-pointer" title="Zoom Out">
+          <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+        </button>
+        <span id="canvas-zoom-label" class="font-mono w-11 text-center text-slate-200">100%</span>
+        <button id="zoom-in" class="p-1 hover:text-violet-400 cursor-pointer" title="Zoom In">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        </button>
+        <span class="w-px h-4 bg-slate-700 mx-1"></span>
+        <button id="zoom-fit" class="px-1.5 py-0.5 hover:text-violet-400 font-medium cursor-pointer">Fit</button>
+      </div>
+
+      <!-- Scale Wrapper -->
+      <div id="a4-scale-wrapper" class="flex items-center justify-center transition-transform duration-150 ease-out">
+        <!-- The Actual A4 Sheet -->
+        <div id="a4-sheet">
+          <div id="collage-grid" class="w-full h-full grid"></div>
+          <div id="cut-line-overlay" class="cut-line-overlay hidden"></div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Reset Confirmation Modal -->
+  <div id="reset-modal" class="no-print fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-sm font-bold text-white">Reset Collage?</h3>
+          <p class="text-xs text-slate-400">Choose what you would like to reset.</p>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2">
+        <button id="confirm-clear-photos" class="w-full py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer">
+          Clear All Photos Only
+        </button>
+        <button id="confirm-reset-all" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 cursor-pointer">
+          Reset Photos & All Layout Settings
+        </button>
+        <button id="cancel-reset" class="w-full py-2 rounded-lg text-slate-400 hover:text-white text-xs font-medium cursor-pointer">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="no-print fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-violet-500/50 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200 flex items-center gap-2">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+    <span id="toast-msg">Done</span>
+  </div>
+
+  <script>
+    // Initialize Lucide icons
+    lucide.createIcons();
+
+    // Application State
+    const state = {
+      orientation: 'portrait', // 'portrait' (210x297) | 'landscape' (297x210)
+      photoCount: 4,
+      rows: 2,
+      cols: 2,
+      marginMm: 0,
+      gapMm: 0,
+      radiusPx: 0,
+      borderWidth: 0,
+      borderStyle: 'solid',
+      borderColor: '#1e293b',
+      bgColor: '#ffffff',
+      showCutLines: false,
+      brightness: 100,
+      contrast: 100,
+      saturation: 100,
+      grayscale: false,
+      previewZoom: 1,
+      selectedSlot: null,
+      replaceTargetSlot: null,
+      // Array of photo objects: { src, zoom, x, y, rotate, flipH, fit }
+      slots: []
+    };
+
+    // Physical A4 dimensions in pixels at 96 DPI preview ratio
+    // 210mm x 297mm => aspect ratio 210 / 297 = 0.70707
+    const PREVIEW_LONG_EDGE = 740;
+
+    // DOM Elements
+    const a4Sheet = document.getElementById('a4-sheet');
+    const a4Wrapper = document.getElementById('a4-scale-wrapper');
+    const collageGrid = document.getElementById('collage-grid');
+    const cutLineOverlay = document.getElementById('cut-line-overlay');
+    const workspaceArea = document.getElementById('workspace-area');
+    const batchFileInput = document.getElementById('batch-file-input');
+    const singleFileInput = document.getElementById('single-file-input');
+
+    // Toast helper
+    let toastTimer;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2500);
+    }
+
+    // Calculate balanced Rows x Cols from photoCount
+    function calculateBalancedGrid(count, orientation) {
+      if (count <= 1) return { rows: 1, cols: 1 };
+      let cols = Math.ceil(Math.sqrt(count));
+      let rows = Math.ceil(count / cols);
+      if (orientation === 'landscape' && rows > cols) {
+        [rows, cols] = [cols, rows];
+      } else if (orientation === 'portrait' && cols > rows) {
+        [rows, cols] = [cols, rows];
+      }
+      return { rows, cols };
+    }
+
+    // Convert mm to preview pixels
+    function mmToPreviewPx(mm) {
+      const shortEdgeMm = 210;
+      const longEdgeMm = 297;
+      const sheetW = state.orientation === 'portrait' ? (PREVIEW_LONG_EDGE * shortEdgeMm / longEdgeMm) : PREVIEW_LONG_EDGE;
+      const refMm = state.orientation === 'portrait' ? shortEdgeMm : longEdgeMm;
+      return (mm / refMm) * sheetW;
+    }
+
+    // Update A4 Sheet physical size and dynamic @page rule
+    function updateSheetDimensions() {
+      const ratio = 210 / 297;
+      let w, h;
+      if (state.orientation === 'portrait') {
+        h = PREVIEW_LONG_EDGE;
+        w = Math.round(h * ratio);
+      } else {
+        w = PREVIEW_LONG_EDGE;
+        h = Math.round(w * ratio);
+      }
+      a4Sheet.style.width = w + 'px';
+      a4Sheet.style.height = h + 'px';
+      a4Sheet.style.backgroundColor = state.bgColor;
+
+      // Update @page print rule dynamically
+      let pageStyle = document.getElementById('dynamic-page-style');
+      if (!pageStyle) {
+        pageStyle = document.createElement('style');
+        pageStyle.id = 'dynamic-page-style';
+        document.head.appendChild(pageStyle);
+      }
+      pageStyle.textContent = `@media print { @page { size: A4 ${state.orientation}; margin: 0mm; } }`;
+    }
+
+    // Auto-fit A4 preview into workspace
+    function fitPreviewToWorkspace() {
+      const rect = workspaceArea.getBoundingClientRect();
+      const pad = window.innerWidth < 640 ? 24 : 56;
+      const sheetW = parseFloat(a4Sheet.style.width) || 523;
+      const sheetH = parseFloat(a4Sheet.style.height) || 740;
+      const scaleX = (rect.width - pad) / sheetW;
+      const scaleY = (rect.height - pad) / sheetH;
+      state.previewZoom = Math.min(scaleX, scaleY, 1.15);
+      if (state.previewZoom < 0.25) state.previewZoom = 0.25;
+      applyPreviewZoom();
+    }
+
+    function applyPreviewZoom() {
+      a4Wrapper.style.transform = `scale(${state.previewZoom})`;
+      document.getElementById('canvas-zoom-label').textContent = Math.round(state.previewZoom * 100) + '%';
+    }
+
+    // Get CSS filter string
+    function getFilterString() {
+      const g = state.grayscale ? 100 : 0;
+      return `brightness(${state.brightness}%) contrast(${state.contrast}%) saturate(${state.saturation}%) grayscale(${g}%)`;
+    }
+
+    // Ensure state.slots matches required total cells
+    function syncSlotsArray() {
+      const total = state.rows * state.cols;
+      while (state.slots.length < total) state.slots.push(null);
+    }
+
+    // Render Grid & Photos
+    function renderCollage() {
+      updateSheetDimensions();
+      syncSlotsArray();
+
+      const marginPx = mmToPreviewPx(state.marginMm);
+      const gapPx = mmToPreviewPx(state.gapMm);
+
+      collageGrid.style.padding = `${marginPx}px`;
+      collageGrid.style.gap = `${gapPx}px`;
+      collageGrid.style.gridTemplateRows = `repeat(${state.rows}, 1fr)`;
+      collageGrid.style.gridTemplateColumns = `repeat(${state.cols}, 1fr)`;
+
+      collageGrid.innerHTML = '';
+      const total = state.rows * state.cols;
+      const filterStr = getFilterString();
+
+      for (let i = 0; i < total; i++) {
+        const photo = state.slots[i];
+        const slot = document.createElement('div');
+        slot.className = 'collage-slot ' + (photo ? 'filled' : 'empty');
+        slot.dataset.index = i;
+        slot.style.borderRadius = `${state.radiusPx}px`;
+
+        if (state.borderWidth > 0) {
+          slot.style.border = `${state.borderWidth}px ${state.borderStyle} ${state.borderColor}`;
+        } else {
+          slot.style.border = 'none';
+        }
+
+        if (state.selectedSlot === i) {
+          slot.classList.add('selected');
+        }
+
+        if (photo) {
+          slot.draggable = true;
+          const img = document.createElement('img');
+          img.src = photo.src;
+          img.style.objectFit = photo.fit || 'cover';
+          img.style.filter = filterStr;
+          const flipScale = photo.flipH ? -1 : 1;
+          img.style.transform = `translate(${photo.x}%, ${photo.y}%) scale(${photo.zoom * flipScale}, ${photo.zoom}) rotate(${photo.rotate}deg)`;
+          slot.appendChild(img);
+
+          // Slot index badge
+          const badge = document.createElement('div');
+          badge.className = 'slot-badge';
+          badge.textContent = i + 1;
+          slot.appendChild(badge);
+
+          // Quick action overlay buttons
+          const actions = document.createElement('div');
+          actions.className = 'slot-actions';
+          actions.innerHTML = `
+            <button data-action="replace" data-idx="${i}" class="p-1.5 rounded-md bg-slate-900/80 hover:bg-violet-600 text-white cursor-pointer" title="Replace">
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </button>
+            <button data-action="remove" data-idx="${i}" class="p-1.5 rounded-md bg-slate-900/80 hover:bg-rose-600 text-white cursor-pointer" title="Remove">
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>
+          `;
+          slot.appendChild(actions);
+        } else {
+          const prompt = document.createElement('div');
+          prompt.className = 'empty-prompt flex flex-col items-center justify-center text-slate-400 gap-1 p-2 text-center pointer-events-none';
+          prompt.innerHTML = `
+            <svg class="w-6 h-6 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            <span class="text-[11px] font-medium">Slot ${i + 1}</span>
+            <span class="text-[9px] opacity-75">Click or drop</span>
+          `;
+          slot.appendChild(prompt);
+        }
+
+        // Click to select or upload
+        slot.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (btn) {
+            e.stopPropagation();
+            const action = btn.dataset.action;
+            const idx = parseInt(btn.dataset.idx, 10);
+            if (action === 'remove') {
+              state.slots[idx] = null;
+              if (state.selectedSlot === idx) state.selectedSlot = null;
+              renderCollage();
+              updatePhotoControlsUI();
+            } else if (action === 'replace') {
+              state.replaceTargetSlot = idx;
+              singleFileInput.click();
+            }
+            return;
+          }
+
+          if (!state.slots[i]) {
+            state.replaceTargetSlot = i;
+            singleFileInput.click();
+          } else {
+            state.selectedSlot = i;
+            switchTab('photo');
+            renderCollage();
+            updatePhotoControlsUI();
+          }
+        });
+
+        // Drag & drop files or reorder slots
+        slot.addEventListener('dragstart', (e) => {
+          if (!state.slots[i]) {
+            e.preventDefault();
+            return;
+          }
+          e.dataTransfer.setData('text/plain', String(i));
+          e.dataTransfer.effectAllowed = 'move';
+        });
+
+        slot.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          slot.classList.add('drag-over');
+        });
+
+        slot.addEventListener('dragleave', () => {
+          slot.classList.remove('drag-over');
+        });
+
+        slot.addEventListener('drop', (e) => {
+          e.preventDefault();
+          slot.classList.remove('drag-over');
+          const files = e.dataTransfer.files;
+          if (files && files.length > 0) {
+            handleDroppedFiles(files, i);
+            return;
+          }
+          const fromIdxStr = e.dataTransfer.getData('text/plain');
+          if (fromIdxStr !== '') {
+            const fromIdx = parseInt(fromIdxStr, 10);
+            if (fromIdx !== i && !isNaN(fromIdx)) {
+              const temp = state.slots[i];
+              state.slots[i] = state.slots[fromIdx];
+              state.slots[fromIdx] = temp;
+              state.selectedSlot = i;
+              renderCollage();
+              updatePhotoControlsUI();
+              showToast('Swapped photos');
+            }
+          }
+        });
+
+        collageGrid.appendChild(slot);
+      }
+
+      renderCutLines(marginPx, gapPx);
+      updateLayoutUI();
+    }
+
+    // Render Cut Lines Overlay for print shops
+    function renderCutLines(marginPx, gapPx) {
+      if (!state.showCutLines) {
+        cutLineOverlay.classList.add('hidden');
+        cutLineOverlay.innerHTML = '';
+        return;
+      }
+      cutLineOverlay.classList.remove('hidden');
+      const sheetW = parseFloat(a4Sheet.style.width);
+      const sheetH = parseFloat(a4Sheet.style.height);
+      const innerW = sheetW - marginPx * 2;
+      const innerH = sheetH - marginPx * 2;
+      const cellW = (innerW - gapPx * (state.cols - 1)) / state.cols;
+      const cellH = (innerH - gapPx * (state.rows - 1)) / state.rows;
+
+      let svgLines = '';
+      // Vertical cut lines
+      for (let c = 1; c < state.cols; c++) {
+        const x = marginPx + c * cellW + (c - 0.5) * gapPx;
+        svgLines += `<line x1="${x}" y1="0" x2="${x}" y2="${sheetH}" stroke="rgba(100,116,139,0.55)" stroke-width="1" stroke-dasharray="4 4" />`;
+      }
+      // Horizontal cut lines
+      for (let r = 1; r < state.rows; r++) {
+        const y = marginPx + r * cellH + (r - 0.5) * gapPx;
+        svgLines += `<line x1="0" y1="${y}" x2="${sheetW}" y2="${y}" stroke="rgba(100,116,139,0.55)" stroke-width="1" stroke-dasharray="4 4" />`;
+      }
+
+      cutLineOverlay.innerHTML = `<svg width="${sheetW}" height="${sheetH}" viewBox="0 0 ${sheetW} ${sheetH}" class="w-full h-full">${svgLines}</svg>`;
+    }
+
+    // Handle file reading
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function createPhotoObj(src) {
+      return { src, zoom: 1, x: 0, y: 0, rotate: 0, flipH: false, fit: 'cover' };
+    }
+
+    async function handleBatchFiles(fileList) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      if (files.length === 0) return;
+
+      const autoAdjust = document.getElementById('auto-adjust-count').checked;
+      if (autoAdjust && files.length > 0) {
+        state.photoCount = Math.min(files.length, 36);
+        const grid = calculateBalancedGrid(state.photoCount, state.orientation);
+        state.rows = grid.rows;
+        state.cols = grid.cols;
+        document.getElementById('photo-count-input').value = state.photoCount;
+      }
+
+      syncSlotsArray();
+      const total = state.rows * state.cols;
+      let loaded = 0;
+
+      for (let i = 0; i < files.length && i < total; i++) {
+        const src = await readFileAsDataURL(files[i]);
+        state.slots[i] = createPhotoObj(src);
+        loaded++;
+      }
+
+      state.selectedSlot = 0;
+      renderCollage();
+      updatePhotoControlsUI();
+      showToast(`Loaded ${loaded} photo${loaded > 1 ? 's' : ''}`);
+    }
+
+    async function handleDroppedFiles(fileList, startIndex) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      if (files.length === 0) return;
+      const total = state.rows * state.cols;
+      let idx = startIndex;
+      for (const file of files) {
+        if (idx >= total) break;
+        const src = await readFileAsDataURL(file);
+        state.slots[idx] = createPhotoObj(src);
+        idx++;
+      }
+      state.selectedSlot = startIndex;
+      renderCollage();
+      updatePhotoControlsUI();
+      showToast(`Added ${Math.min(files.length, total - startIndex)} photo(s)`);
+    }
+
+    // Update UI indicators
+    function updateLayoutUI() {
+      document.getElementById('rows-slider').value = state.rows;
+      document.getElementById('cols-slider').value = state.cols;
+      document.getElementById('rows-val').textContent = state.rows;
+      document.getElementById('cols-val').textContent = state.cols;
+      document.getElementById('grid-summary-badge').textContent = `${state.rows} × ${state.cols}`;
+
+      // Preset highlights
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        const c = parseInt(btn.dataset.count, 10);
+        if (c === state.photoCount && state.rows * state.cols >= c) {
+          btn.className = 'preset-btn py-1.5 rounded-md text-xs font-semibold bg-violet-600 border border-violet-500 text-white cursor-pointer';
+        } else {
+          btn.className = 'preset-btn py-1.5 rounded-md text-xs font-medium bg-slate-800 border border-slate-700 hover:border-violet-400 text-slate-200 cursor-pointer';
+        }
+      });
+
+      // Orientation buttons
+      const pBtn = document.getElementById('orient-portrait');
+      const lBtn = document.getElementById('orient-landscape');
+      if (state.orientation === 'portrait') {
+        pBtn.className = 'orient-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-violet-500 bg-violet-500/15 text-violet-200 text-xs font-medium cursor-pointer transition';
+        lBtn.className = 'orient-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500 text-xs font-medium cursor-pointer transition';
+      } else {
+        lBtn.className = 'orient-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-violet-500 bg-violet-500/15 text-violet-200 text-xs font-medium cursor-pointer transition';
+        pBtn.className = 'orient-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500 text-xs font-medium cursor-pointer transition';
+      }
+    }
+
+    function updatePhotoControlsUI() {
+      const noPanel = document.getElementById('no-photo-selected');
+      const panel = document.getElementById('photo-controls-panel');
+      const photo = state.selectedSlot !== null ? state.slots[state.selectedSlot] : null;
+
+      if (!photo) {
+        noPanel.classList.remove('hidden');
+        panel.classList.add('hidden');
+        return;
+      }
+
+      noPanel.classList.add('hidden');
+      panel.classList.remove('hidden');
+      document.getElementById('editing-slot-num').textContent = `#${state.selectedSlot + 1}`;
+      document.getElementById('photo-zoom-slider').value = photo.zoom;
+      document.getElementById('photo-zoom-val').textContent = Math.round(photo.zoom * 100) + '%';
+      document.getElementById('photo-x-slider').value = photo.x;
+      document.getElementById('photo-x-val').textContent = photo.x + '%';
+      document.getElementById('photo-y-slider').value = photo.y;
+      document.getElementById('photo-y-val').textContent = photo.y + '%';
+
+      const fitCover = document.getElementById('fit-cover');
+      const fitContain = document.getElementById('fit-contain');
+      if (photo.fit === 'contain') {
+        fitContain.className = 'py-1.5 rounded-lg border border-violet-500 bg-violet-500/20 text-violet-200 text-xs font-medium cursor-pointer';
+        fitCover.className = 'py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 text-xs font-medium cursor-pointer';
+      } else {
+        fitCover.className = 'py-1.5 rounded-lg border border-violet-500 bg-violet-500/20 text-violet-200 text-xs font-medium cursor-pointer';
+        fitContain.className = 'py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 text-xs font-medium cursor-pointer';
+      }
+    }
+
+    // Tab Switching
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.className = 'tab-btn active py-2.5 flex items-center justify-center gap-1.5 border-b-2 border-violet-500 text-violet-400 cursor-pointer';
+        } else {
+          btn.className = 'tab-btn py-2.5 flex items-center justify-center gap-1.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer';
+        }
+      });
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== `tab-${tabName}`);
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // High-Resolution 300 DPI Canvas Export
+    async function exportHighRes() {
+      const format = document.getElementById('export-format').value;
+      const isPortrait = state.orientation === 'portrait';
+      // 300 DPI A4 dimensions: 2480 x 3508 px
+      const canvasW = isPortrait ? 2480 : 3508;
+      const canvasH = isPortrait ? 3508 : 2480;
+      const mmToPx = canvasW / (isPortrait ? 210 : 297);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+      const ctx = canvas.getContext('2d');
+
+      // Fill background
+      ctx.fillStyle = state.bgColor;
+      ctx.fillRect(0, 0, canvasW, canvasH);
+
+      const margin = state.marginMm * mmToPx;
+      const gap = state.gapMm * mmToPx;
+      const radius = state.radiusPx * (canvasW / parseFloat(a4Sheet.style.width));
+      const borderW = state.borderWidth * (canvasW / parseFloat(a4Sheet.style.width));
+
+      const innerW = canvasW - margin * 2;
+      const innerH = canvasH - margin * 2;
+      const cellW = (innerW - gap * (state.cols - 1)) / state.cols;
+      const cellH = (innerH - gap * (state.rows - 1)) / state.rows;
+
+      const filterStr = getFilterString();
+
+      // Helper to load image
+      const loadImg = (src) => new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => res(img);
+        img.onerror = rej;
+        img.src = src;
+      });
+
+      const roundedRectPath = (x, y, w, h, r) => {
+        const rr = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rr);
+        ctx.arcTo(x + w, y + h, x, y + h, rr);
+        ctx.arcTo(x, y + h, x, y, rr);
+        ctx.arcTo(x, y, x + w, y, rr);
+        ctx.closePath();
+      };
+
+      showToast('Generating 300 DPI print file...');
+
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          const i = r * state.cols + c;
+          const x = margin + c * (cellW + gap);
+          const y = margin + r * (cellH + gap);
+          const photo = state.slots[i];
+
+          ctx.save();
+          roundedRectPath(x, y, cellW, cellH, radius);
+          ctx.clip();
+
+          if (photo) {
+            const img = await loadImg(photo.src);
+            ctx.filter = filterStr;
+            const cx = x + cellW / 2 + (photo.x / 100) * cellW;
+            const cy = y + cellH / 2 + (photo.y / 100) * cellH;
+            ctx.translate(cx, cy);
+            ctx.rotate((photo.rotate * Math.PI) / 180);
+            ctx.scale(photo.zoom * (photo.flipH ? -1 : 1), photo.zoom);
+
+            // Compute cover/contain draw size
+            const imgRatio = img.width / img.height;
+            const cellRatio = cellW / cellH;
+            let drawW, drawH;
+            if (photo.fit === 'contain') {
+              if (imgRatio > cellRatio) {
+                drawW = cellW;
+                drawH = cellW / imgRatio;
+              } else {
+                drawH = cellH;
+                drawW = cellH * imgRatio;
+              }
+            } else {
+              if (imgRatio > cellRatio) {
+                drawH = cellH;
+                drawW = cellH * imgRatio;
+              } else {
+                drawW = cellW;
+                drawH = cellW / imgRatio;
+              }
+            }
+            ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+          }
+          ctx.restore();
+
+          if (borderW > 0) {
+            ctx.save();
+            roundedRectPath(x, y, cellW, cellH, radius);
+            ctx.lineWidth = borderW;
+            ctx.strokeStyle = state.borderColor;
+            if (state.borderStyle === 'dashed') ctx.setLineDash([borderW * 3, borderW * 2]);
+            else if (state.borderStyle === 'dotted') ctx.setLineDash([borderW, borderW]);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      // Draw optional cut lines
+      if (state.showCutLines) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(100,116,139,0.55)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([18, 18]);
+        for (let c = 1; c < state.cols; c++) {
+          const lx = margin + c * cellW + (c - 0.5) * gap;
+          ctx.beginPath();
+          ctx.moveTo(lx, 0);
+          ctx.lineTo(lx, canvasH);
+          ctx.stroke();
+        }
+        for (let r = 1; r < state.rows; r++) {
+          const ly = margin + r * cellH + (r - 0.5) * gap;
+          ctx.beginPath();
+          ctx.moveTo(0, ly);
+          ctx.lineTo(canvasW, ly);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      const ext = format === 'image/png' ? 'png' : 'jpg';
+      const link = document.createElement('a');
+      link.download = `A4-Collage-${state.rows}x${state.cols}-${state.orientation}-300dpi.${ext}`;
+      link.href = canvas.toDataURL(format, 0.96);
+      link.click();
+      showToast(`Exported 300 DPI ${ext.toUpperCase()}!`);
+    }
+
+    // Generate aesthetic sample gradient SVG cards for instant preview
+    function fillDemoCards() {
+      const palettes = [
+        ['#4c1d95', '#a855f7', 'Purple Harmony'],
+        ['#581c87', '#e879f9', 'Butterfly Mood'],
+        ['#6b21a8', '#c084fc', 'Violet Bloom'],
+        ['#3b0764', '#9333ea', 'Soft Lavender'],
+        ['#1e1b4b', '#6366f1', 'Indigo Calm'],
+        ['#701a75', '#f472b6', 'Orchid Glow'],
+        ['#0f172a', '#38bdf8', 'Ocean Dusk'],
+        ['#064e3b', '#34d399', 'Emerald Leaf']
+      ];
+      const total = state.rows * state.cols;
+      for (let i = 0; i < total; i++) {
+        const [c1, c2, label] = palettes[i % palettes.length];
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100" viewBox="0 0 800 1100">
+          <defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
+          <rect width="800" height="1100" fill="url(#g)"/>
+          <circle cx="400" cy="480" r="190" fill="rgba(255,255,255,0.12)"/>
+          <circle cx="400" cy="480" r="110" fill="rgba(255,255,255,0.15)"/>
+          <text x="400" y="760" font-family="Arial, sans-serif" font-size="44" font-weight="bold" fill="rgba(255,255,255,0.9)" text-anchor="middle">${label}</text>
+          <text x="400" y="820" font-family="Arial, sans-serif" font-size="28" fill="rgba(255,255,255,0.65)" text-anchor="middle">Slot ${i + 1}</text>
+        </svg>`;
+        state.slots[i] = createPhotoObj('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+      }
+      renderCollage();
+      showToast('Filled with sample cards');
+    }
+
+    // Event Listeners Binding
+    document.getElementById('btn-batch-upload-top').addEventListener('click', () => batchFileInput.click());
+    document.getElementById('btn-batch-upload-side').addEventListener('click', () => batchFileInput.click());
+    batchFileInput.addEventListener('change', (e) => {
+      handleBatchFiles(e.target.files);
+      batchFileInput.value = '';
+    });
+
+    singleFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (file && state.replaceTargetSlot !== null) {
+        const src = await readFileAsDataURL(file);
+        state.slots[state.replaceTargetSlot] = createPhotoObj(src);
+        state.selectedSlot = state.replaceTargetSlot;
+        renderCollage();
+        updatePhotoControlsUI();
+        showToast('Photo updated');
+      }
+      singleFileInput.value = '';
+    });
+
+    document.getElementById('orient-portrait').addEventListener('click', () => {
+      state.orientation = 'portrait';
+      renderCollage();
+      fitPreviewToWorkspace();
+    });
+
+    document.getElementById('orient-landscape').addEventListener('click', () => {
+      state.orientation = 'landscape';
+      renderCollage();
+      fitPreviewToWorkspace();
+    });
+
+    document.getElementById('photo-count-input').addEventListener('input', (e) => {
+      const val = Math.max(1, Math.min(36, parseInt(e.target.value, 10) || 1));
+      state.photoCount = val;
+      const grid = calculateBalancedGrid(val, state.orientation);
+      state.rows = grid.rows;
+      state.cols = grid.cols;
+      renderCollage();
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const c = parseInt(btn.dataset.count, 10);
+        state.photoCount = c;
+        document.getElementById('photo-count-input').value = c;
+        const grid = calculateBalancedGrid(c, state.orientation);
+        state.rows = grid.rows;
+        state.cols = grid.cols;
+        renderCollage();
+      });
+    });
+
+    document.getElementById('rows-slider').addEventListener('input', (e) => {
+      state.rows = parseInt(e.target.value, 10);
+      state.photoCount = state.rows * state.cols;
+      document.getElementById('photo-count-input').value = state.photoCount;
+      renderCollage();
+    });
+
+    document.getElementById('cols-slider').addEventListener('input', (e) => {
+      state.cols = parseInt(e.target.value, 10);
+      state.photoCount = state.rows * state.cols;
+      document.getElementById('photo-count-input').value = state.photoCount;
+      renderCollage();
+    });
+
+    // Style Sliders
+    document.getElementById('margin-slider').addEventListener('input', (e) => {
+      state.marginMm = parseFloat(e.target.value);
+      document.getElementById('margin-val').textContent = state.marginMm + ' mm';
+      renderCollage();
+    });
+
+    document.getElementById('gap-slider').addEventListener('input', (e) => {
+      state.gapMm = parseFloat(e.target.value);
+      document.getElementById('gap-val').textContent = state.gapMm + ' mm';
+      renderCollage();
+    });
+
+    document.getElementById('radius-slider').addEventListener('input', (e) => {
+      state.radiusPx = parseInt(e.target.value, 10);
+      document.getElementById('radius-val').textContent = state.radiusPx + ' px';
+      renderCollage();
+    });
+
+    document.getElementById('border-width-slider').addEventListener('input', (e) => {
+      state.borderWidth = parseInt(e.target.value, 10);
+      document.getElementById('border-width-val').textContent = state.borderWidth + ' px';
+      renderCollage();
+    });
+
+    document.getElementById('border-style').addEventListener('change', (e) => {
+      state.borderStyle = e.target.value;
+      renderCollage();
+    });
+
+    document.getElementById('border-color').addEventListener('input', (e) => {
+      state.borderColor = e.target.value;
+      document.getElementById('border-color-hex').textContent = state.borderColor;
+      renderCollage();
+    });
+
+    document.getElementById('bg-color').addEventListener('input', (e) => {
+      state.bgColor = e.target.value;
+      renderCollage();
+    });
+
+    document.querySelectorAll('.bg-swatch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.bgColor = btn.dataset.bg;
+        document.getElementById('bg-color').value = state.bgColor;
+        document.querySelectorAll('.bg-swatch').forEach(b => b.classList.remove('border-violet-500', 'border-2'));
+        btn.classList.add('border-violet-500', 'border-2');
+        renderCollage();
+      });
+    });
+
+    document.getElementById('toggle-cutlines').addEventListener('change', (e) => {
+      state.showCutLines = e.target.checked;
+      renderCollage();
+    });
+
+    // Color Filters
+    document.getElementById('brightness-slider').addEventListener('input', (e) => {
+      state.brightness = parseInt(e.target.value, 10);
+      document.getElementById('brightness-val').textContent = state.brightness + '%';
+      renderCollage();
+    });
+
+    document.getElementById('contrast-slider').addEventListener('input', (e) => {
+      state.contrast = parseInt(e.target.value, 10);
+      document.getElementById('contrast-val').textContent = state.contrast + '%';
+      renderCollage();
+    });
+
+    document.getElementById('saturation-slider').addEventListener('input', (e) => {
+      state.saturation = parseInt(e.target.value, 10);
+      document.getElementById('saturation-val').textContent = state.saturation + '%';
+      renderCollage();
+    });
+
+    document.getElementById('toggle-grayscale').addEventListener('change', (e) => {
+      state.grayscale = e.target.checked;
+      renderCollage();
+    });
+
+    document.getElementById('btn-reset-filters').addEventListener('click', () => {
+      state.brightness = 100;
+      state.contrast = 100;
+      state.saturation = 100;
+      state.grayscale = false;
+      document.getElementById('brightness-slider').value = 100;
+      document.getElementById('contrast-slider').value = 100;
+      document.getElementById('saturation-slider').value = 100;
+      document.getElementById('toggle-grayscale').checked = false;
+      document.getElementById('brightness-val').textContent = '100%';
+      document.getElementById('contrast-val').textContent = '100%';
+      document.getElementById('saturation-val').textContent = '100%';
+      renderCollage();
+    });
+
+    // Per-photo controls
+    document.getElementById('photo-zoom-slider').addEventListener('input', (e) => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.zoom = parseFloat(e.target.value);
+      document.getElementById('photo-zoom-val').textContent = Math.round(p.zoom * 100) + '%';
+      renderCollage();
+    });
+
+    document.getElementById('photo-x-slider').addEventListener('input', (e) => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.x = parseInt(e.target.value, 10);
+      document.getElementById('photo-x-val').textContent = p.x + '%';
+      renderCollage();
+    });
+
+    document.getElementById('photo-y-slider').addEventListener('input', (e) => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.y = parseInt(e.target.value, 10);
+      document.getElementById('photo-y-val').textContent = p.y + '%';
+      renderCollage();
+    });
+
+    document.getElementById('btn-reset-transform').addEventListener('click', () => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.zoom = 1; p.x = 0; p.y = 0; p.rotate = 0; p.flipH = false;
+      renderCollage();
+      updatePhotoControlsUI();
+    });
+
+    document.getElementById('btn-rotate-left').addEventListener('click', () => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.rotate = (p.rotate - 90) % 360;
+      renderCollage();
+    });
+
+    document.getElementById('btn-rotate-right').addEventListener('click', () => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.rotate = (p.rotate + 90) % 360;
+      renderCollage();
+    });
+
+    document.getElementById('btn-flip-h').addEventListener('click', () => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.flipH = !p.flipH;
+      renderCollage();
+    });
+
+    document.getElementById('fit-cover').addEventListener('click', () => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.fit = 'cover';
+      renderCollage();
+      updatePhotoControlsUI();
+    });
+
+    document.getElementById('fit-contain').addEventListener('click', () => {
+      const p = state.slots[state.selectedSlot];
+      if (!p) return;
+      p.fit = 'contain';
+      renderCollage();
+      updatePhotoControlsUI();
+    });
+
+    document.getElementById('btn-replace-photo').addEventListener('click', () => {
+      if (state.selectedSlot === null) return;
+      state.replaceTargetSlot = state.selectedSlot;
+      singleFileInput.click();
+    });
+
+    document.getElementById('btn-remove-photo').addEventListener('click', () => {
+      if (state.selectedSlot === null) return;
+      state.slots[state.selectedSlot] = null;
+      state.selectedSlot = null;
+      renderCollage();
+      updatePhotoControlsUI();
+    });
+
+    // Zoom Controls
+    document.getElementById('zoom-in').addEventListener('click', () => {
+      state.previewZoom = Math.min(2, state.previewZoom + 0.1);
+      applyPreviewZoom();
+    });
+
+    document.getElementById('zoom-out').addEventListener('click', () => {
+      state.previewZoom = Math.max(0.25, state.previewZoom - 0.1);
+      applyPreviewZoom();
+    });
+
+    document.getElementById('zoom-fit').addEventListener('click', fitPreviewToWorkspace);
+
+    // Top Actions
+    document.getElementById('btn-print').addEventListener('click', () => {
+      state.selectedSlot = null;
+      renderCollage();
+      setTimeout(() => window.print(), 100);
+    });
+
+    document.getElementById('btn-download').addEventListener('click', exportHighRes);
+    document.getElementById('btn-auto-fill-demo').addEventListener('click', fillDemoCards);
+
+    // Reset Modal
+    const resetModal = document.getElementById('reset-modal');
+    document.getElementById('btn-reset-open').addEventListener('click', () => {
+      resetModal.classList.remove('hidden');
+      resetModal.classList.add('flex');
+    });
+
+    document.getElementById('cancel-reset').addEventListener('click', () => {
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+    });
+
+    document.getElementById('confirm-clear-photos').addEventListener('click', () => {
+      state.slots = state.slots.map(() => null);
+      state.selectedSlot = null;
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+      renderCollage();
+      updatePhotoControlsUI();
+      showToast('All photos cleared');
+    });
+
+    document.getElementById('confirm-reset-all').addEventListener('click', () => {
+      Object.assign(state, {
+        orientation: 'portrait',
+        photoCount: 4,
+        rows: 2,
+        cols: 2,
+        marginMm: 0,
+        gapMm: 0,
+        radiusPx: 0,
+        borderWidth: 0,
+        borderStyle: 'solid',
+        borderColor: '#1e293b',
+        bgColor: '#ffffff',
+        showCutLines: false,
+        brightness: 100,
+        contrast: 100,
+        saturation: 100,
+        grayscale: false,
+        selectedSlot: null,
+        slots: []
+      });
+      document.getElementById('photo-count-input').value = 4;
+      document.getElementById('margin-slider').value = 0;
+      document.getElementById('margin-val').textContent = '0 mm';
+      document.getElementById('gap-slider').value = 0;
+      document.getElementById('gap-val').textContent = '0 mm';
+      document.getElementById('radius-slider').value = 0;
+      document.getElementById('radius-val').textContent = '0 px';
+      document.getElementById('border-width-slider').value = 0;
+      document.getElementById('border-width-val').textContent = '0 px';
+      document.getElementById('bg-color').value = '#ffffff';
+      document.getElementById('toggle-cutlines').checked = false;
+      document.getElementById('brightness-slider').value = 100;
+      document.getElementById('contrast-slider').value = 100;
+      document.getElementById('saturation-slider').value = 100;
+      document.getElementById('toggle-grayscale').checked = false;
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+      renderCollage();
+      updatePhotoControlsUI();
+      fitPreviewToWorkspace();
+      showToast('Studio reset to defaults');
+    });
+
+    // Resize listener
+    window.addEventListener('resize', fitPreviewToWorkspace);
+
+    // Initialize
+    window.onload = function () {
+      renderCollage();
+      fitPreviewToWorkspace();
+    };
+  </script>
+</body>
+</html>
